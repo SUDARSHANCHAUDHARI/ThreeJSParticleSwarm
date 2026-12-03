@@ -1,10 +1,20 @@
 # ThreeJSParticleSwarm
 
+**Live demo:** https://particleswarm.sudarshantechlabs.com
+
 ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![three.js r170](https://img.shields.io/badge/three.js-r170-black) ![WebGL](https://img.shields.io/badge/platform-WebGL-blue)
 
 > About a million glowing particles that drift like smoke, gather into any word you type, and scatter when you sweep the pointer through them, rendered live with three.js.
 
 ThreeJSParticleSwarm is a single-page WebGL piece. Over a million points of light flow through curl noise like smoke. Type a word and every particle flies to its own spot inside the letters; brush through the word with the mouse or a finger and it breaks apart, then pulls itself back together. It is for anyone who wants to see what a GPU can move in one frame.
+
+## Screenshots
+
+![ThreeJSParticleSwarm screenshot 1](screenshots/screenshot-1.jpg)
+![ThreeJSParticleSwarm screenshot 2](screenshots/screenshot-2.jpg)
+![ThreeJSParticleSwarm screenshot 3](screenshots/screenshot-3.jpg)
+![ThreeJSParticleSwarm screenshot 4](screenshots/screenshot-4.jpg)
+![ThreeJSParticleSwarm screenshot 5](screenshots/screenshot-5.jpg)
 
 ## Overview
 
@@ -48,6 +58,22 @@ Requirements: a current browser with WebGL 2 and float render targets, and an in
 - WebGL 2 and GLSL
 - HTML, CSS and a 2D canvas for the word, no framework and no build step
 - Fonts: Unbounded and DM Mono from Google Fonts
+
+## Deployment
+
+Deployed to **Cloudflare Pages**, connected to this GitHub repo, at
+**https://particleswarm.sudarshantechlabs.com**. Every push to `main` deploys automatically.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | (empty, there is no build) |
+| Build output directory | `/` |
+
+`_headers` adds the security headers. There is no `_redirects`: it is one page with no routes.
+
+**Visit counter.** `functions/api/visits.js` is a Cloudflare Pages Function at `/api/visits` (GET reads, POST adds one). The page counts one visit per browser per day and shows the total in the bottom-right corner. The count is stored in the shared D1 database `sudarshantechlabs-visits`, bound to the Pages project as `DB`, in the row `particleswarm`; the table creates itself. Without the binding, or on a local server, the counter simply stays hidden.
 
 ## License
 
