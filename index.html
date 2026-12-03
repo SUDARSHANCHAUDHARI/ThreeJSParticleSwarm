@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Particle Swarm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800&family=DM+Mono&display=swap">
+<style>
+[hidden] { display: none !important; }
+/* Layout: full-bleed night sky of particles; the word field sits bottom-centre, the control card bottom-left (both full width on phones). Single dark look by choice. */
+:root {
+  --night: #04050a;
+  --ink: #eef1ff;
+  --ink-dim: rgba(238, 241, 255, .58);
+  --card: rgba(12, 14, 26, .72);
+  --edge: rgba(238, 241, 255, .14);
+  --accent: #8fa2ff;
+  --font-display: "Unbounded", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--night); color: var(--ink); font-family: var(--font-display); overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.word {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: min(360px, calc(100% - 152px));
+}
+.word input {
+  width: 100%; box-sizing: border-box; text-align: center;
+  font: 500 .95rem/1.2 var(--font-display); letter-spacing: .04em; color: var(--ink);
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.word input::placeholder { color: var(--ink-dim); }
+.word input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  box-sizing: border-box;
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(300px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: .9rem; font-weight: 800; letter-spacing: .02em; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 70px 1fr 40px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.seg button {
+  font: 500 .72rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 8px 6px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--night); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .68rem; line-height: 1.5; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+  .word { left: 76px; right: 16px; transform: none; width: auto; }
+}
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+</style>
+</head>
+<body>
+
+<canvas id="c" aria-label="About a million glowing particles flowing like smoke. Type a word below and they gather into it; move the pointer through them to break it up."></canvas>
+
+<form class="word" id="word-form" autocomplete="off">
+  <label for="word" class="field-label" hidden>Word</label>
+  <input id="word" type="text" value="swarm" maxlength="14" spellcheck="false" placeholder="Type a word" aria-label="Word for the particles to form">
+</form>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>Particle Swarm</h1>
+  <div class="field">
+    <span class="field-label" id="count-label">Particles</span>
+    <div class="seg" role="group" aria-labelledby="count-label">
+      <button type="button" id="count-262k" data-size="512" aria-pressed="false">262,144</button>
+      <button type="button" id="count-1m" data-size="1024" aria-pressed="true">1,048,576</button>
+    </div>
+  </div>
+  <div class="row"><label for="flow">Flow</label><input id="flow" type="range" min="0" max="2" step="0.05" value="1"><output for="flow" id="flow-v">1.00</output></div>
+  <div class="row"><label for="pull">Pull</label><input id="pull" type="range" min="1" max="20" step="0.5" value="8"><output for="pull" id="pull-v">8.0</output></div>
+  <div class="row"><label for="brush">Brush</label><input id="brush" type="range" min="0.3" max="3" step="0.05" value="1.2"><output for="brush" id="brush-v">1.20</output></div>
+  <div class="row"><label for="size">Size</label><input id="size" type="range" min="0.5" max="3" step="0.1" value="1.4"><output for="size" id="size-v">1.4</output></div>
+  <p class="note" id="note">Each particle is one pixel of a 1024 × 1024 float texture, moved on the GPU every frame.</p>
+</form>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL 2 with float textures. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
+
+const canvas = document.getElementById('c');
+const nogl = () => { document.getElementById('nogl').hidden = false; };
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (err) {
+  nogl();
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setClearColor(0x04050a, 1);
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 0, 10);
+
+/* ---------- simulation shaders (GPUComputationRenderer) ----------
+   Position and velocity live in two float textures, one texel per particle. Smoke comes from curl noise
+   (divergence-free, so it swirls without bunching up); the word is a spring toward each particle's target. */
+const NOISE = `
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x) { return mod289(((x * 34.0) + 10.0) * x); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+// 3D simplex noise, Ashima Arts / Stefan Gustavson (MIT).
+float snoise(vec3 v) {
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = mod289(i);
+  vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0)) + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.5 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+  m = m * m;
+  return 105.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}
+vec3 noiseGrad(vec3 p) {
+  const float e = 0.1;
+  float n = snoise(p);
+  return vec3(snoise(p + vec3(e, 0.0, 0.0)) - n, snoise(p + vec3(0.0, e, 0.0)) - n, snoise(p + vec3(0.0, 0.0, e)) - n) / e;
+}
+// Bridson's trick: the cross product of two gradients is divergence-free.
+vec3 curl(vec3 p) { return cross(noiseGrad(p), noiseGrad(p + vec3(31.4, 17.2, 5.9))); }
+`;
+const velShader = NOISE + `
+uniform float uTime, uDt, uForm, uFlow, uPull, uBrush, uMouseOn;
+uniform vec2 uMouse;
+uniform sampler2D tTarget;
+void main() {
+  vec2 uv = gl_FragCoord.xy / resolution.xy;
+  vec3 p = texture2D(texturePosition, uv).xyz;
+  vec3 v = texture2D(textureVelocity, uv).xyz;
+  vec3 tgt = texture2D(tTarget, uv).xyz;
+  vec3 acc = curl(p * 0.3 + vec3(0.0, 0.0, uTime * 0.04)) * 0.15 * uFlow * (1.0 - 0.9 * uForm);
+  acc += -p * 0.05 * (1.0 - uForm);                  // keep the smoke on screen
+  acc += (tgt - p) * uPull * uForm;                  // spring toward this particle's spot in the word
+  vec2 d = p.xy - uMouse;
+  float r = length(d);
+  float k = (1.0 - smoothstep(0.0, uBrush, r)) * uMouseOn;
+  vec2 dir = d / (r + 1e-3);
+  acc.xy += (dir * 60.0 + vec2(-dir.y, dir.x) * 20.0) * k; // push out and swirl around the pointer
+  v += acc * uDt;
+  v *= exp(-uDt * (0.8 + 4.0 * uForm));
+  gl_FragColor = vec4(v, 1.0);
+}
+`;
+const posShader = `
+uniform float uDt;
+void main() {
+  vec2 uv = gl_FragCoord.xy / resolution.xy;
+  vec3 p = texture2D(texturePosition, uv).xyz;
+  vec3 v = texture2D(textureVelocity, uv).xyz;
+  gl_FragColor = vec4(p + v * uDt, 1.0);
+}
+`;
+
+/* ---------- drawing ---------- */
+const pointsMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tPos: { value: null }, tVel: { value: null },
+    uSize: { value: 1.4 }, uPR: { value: renderer.getPixelRatio() }, uAlpha: { value: 0.16 },
+    uColA: { value: new THREE.Color(0x4f6bff) }, uColB: { value: new THREE.Color(0xc06bff) }, uColC: { value: new THREE.Color(0x8ff5ff) },
+  },
+  vertexShader: `
+    uniform sampler2D tPos, tVel;
+    uniform float uSize, uPR;
+    varying float vSpeed, vTint;
+    void main() {
+      vec2 ref = position.xy;
+      vec3 p = texture2D(tPos, ref).xyz;
+      vSpeed = length(texture2D(tVel, ref).xyz);
+      vTint = fract(ref.x * 7.13 + ref.y * 31.7);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = max(1.0, uSize * uPR * (10.0 / -mv.z));
+    }`,
+  fragmentShader: `
+    uniform vec3 uColA, uColB, uColC;
+    uniform float uAlpha;
+    varying float vSpeed, vTint;
+    void main() {
+      vec2 c = gl_PointCoord - 0.5;
+      float d = dot(c, c);
+      if (d > 0.25) discard;
+      float a = smoothstep(0.25, 0.0, d);
+      vec3 col = mix(mix(uColA, uColB, vTint), uColC, clamp(vSpeed * 0.3, 0.0, 1.0));
+      gl_FragColor = vec4(col * a * uAlpha, 1.0);
+    }`,
+  transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+});
+
+/* ---------- word targets ----------
+   The word is drawn into an offscreen canvas; every filled pixel is a possible target. Each particle gets
+   a random filled pixel, so the word fills evenly however many particles there are. */
+const wordCanvas = document.createElement('canvas');
+wordCanvas.width = 2048;
+wordCanvas.height = 512;
+const wctx = wordCanvas.getContext('2d', { willReadFrequently: true });
+const WORD_FONT = (px) => `800 ${px}px "Unbounded", ui-sans-serif, system-ui, sans-serif`;
+
+// Returns the filled pixels of the word as indices, or null when nothing is drawn.
+function wordPixels(text) {
+  const W = wordCanvas.width, H = wordCanvas.height;
+  wctx.clearRect(0, 0, W, H);
+  if (!text) return null;
+  wctx.font = WORD_FONT(300);
+  const fit = Math.min(1, (W * 0.94) / Math.max(1, wctx.measureText(text).width));
+  wctx.font = WORD_FONT(Math.floor(300 * fit));
+  wctx.textAlign = 'center';
+  wctx.textBaseline = 'middle';
+  wctx.fillStyle = '#fff';
+  wctx.fillText(text, W / 2, H / 2);
+  const alpha = wctx.getImageData(0, 0, W, H).data;
+  const filled = [];
+  let minX = W, maxX = 0, minY = H, maxY = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (alpha[(y * W + x) * 4 + 3] > 128) {
+        filled.push(y * W + x);
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (!filled.length) return null;
+  return { filled, W, minX, maxX, minY, maxY };
+}
+
+// Fill target texture data: each particle gets a random filled pixel, scaled to fit the visible area and centred.
+function fillTargets(data, count, px, visW, visH, rand = Math.random) {
+  const bw = px.maxX - px.minX + 1, bh = px.maxY - px.minY + 1;
+  const s = Math.min((visW * 0.82) / bw, (visH * 0.5) / bh);
+  const cx = (px.minX + px.maxX + 1) / 2, cy = (px.minY + px.maxY + 1) / 2;
+  for (let i = 0; i < count; i++) {
+    const k = px.filled[Math.floor(rand() * px.filled.length)];
+    const x = (k % px.W) + rand(), y = Math.floor(k / px.W) + rand();
+    data[i * 4] = (x - cx) * s;
+    data[i * 4 + 1] = -(y - cy) * s;
+    data[i * 4 + 2] = (rand() - 0.5) * 0.16;
+    data[i * 4 + 3] = 1;
+  }
+}
+
+/* ---------- build the simulation for a given texture size ---------- */
+let gpu = null, posVar = null, velVar = null, targetTex = null, points = null, SIZE = 0;
+const sim = { form: 0, flow: 1, pull: 8, brush: 1.2, mouse: new THREE.Vector2(99, 99), mouseOn: 0, time: 0 };
+let visW = 1, visH = 1;
+
+function build(size) {
+  if (gpu) gpu.dispose();
+  if (targetTex) targetTex.dispose();
+  if (points) { scene.remove(points); points.geometry.dispose(); }
+  SIZE = size;
+  const count = size * size;
+  gpu = new GPUComputationRenderer(size, size, renderer);
+  const pos0 = gpu.createTexture(), vel0 = gpu.createTexture();
+  const pd = pos0.image.data;
+  for (let i = 0; i < count; i++) {
+    pd[i * 4] = (Math.random() - 0.5) * 12;
+    pd[i * 4 + 1] = (Math.random() - 0.5) * 7;
+    pd[i * 4 + 2] = (Math.random() - 0.5) * 4;
+    pd[i * 4 + 3] = 1;
+  }
+  posVar = gpu.addVariable('texturePosition', posShader, pos0);
+  velVar = gpu.addVariable('textureVelocity', velShader, vel0);
+  gpu.setVariableDependencies(posVar, [posVar, velVar]);
+  gpu.setVariableDependencies(velVar, [posVar, velVar]);
+  targetTex = new THREE.DataTexture(new Float32Array(count * 4), size, size, THREE.RGBAFormat, THREE.FloatType);
+  targetTex.needsUpdate = true;
+  Object.assign(velVar.material.uniforms, {
+    uTime: { value: 0 }, uDt: { value: 0 }, uForm: { value: 0 }, uFlow: { value: 1 }, uPull: { value: 8 },
+    uBrush: { value: 1.2 }, uMouseOn: { value: 0 }, uMouse: { value: new THREE.Vector2(99, 99) }, tTarget: { value: targetTex },
+  });
+  posVar.material.uniforms.uDt = { value: 0 };
+  const err = gpu.init();
+  if (err) { nogl(); throw new Error(err); }
+
+  const ref = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    ref[i * 3] = ((i % size) + 0.5) / size;
+    ref[i * 3 + 1] = (Math.floor(i / size) + 0.5) / size;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(ref, 3));
+  points = new THREE.Points(geo, pointsMat);
+  points.frustumCulled = false;
+  scene.add(points);
+  pointsMat.uniforms.uAlpha.value = size >= 1024 ? 0.16 : 0.45;
+  document.getElementById('note').textContent =
+    `Each particle is one pixel of a ${size} × ${size} float texture, moved on the GPU every frame.`;
+  applyWord();
+}
+
+/* ---------- word input ---------- */
+const wordInput = document.getElementById('word');
+let hasWord = false, wordTimer = 0;
+function applyWord() {
+  if (!targetTex) return;
+  const px = wordPixels(wordInput.value.trim());
+  hasWord = !!px;
+  if (px) {
+    fillTargets(targetTex.image.data, SIZE * SIZE, px, visW, visH);
+    targetTex.needsUpdate = true;
+  }
+}
+wordInput.addEventListener('input', () => {
+  clearTimeout(wordTimer);
+  wordTimer = setTimeout(applyWord, 180);
+});
+document.getElementById('word-form').addEventListener('submit', (e) => { e.preventDefault(); applyWord(); });
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  visH = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  visW = visH * camera.aspect;
+  pointsMat.uniforms.uPR.value = renderer.getPixelRatio();
+  applyWord();
+}
+window.addEventListener('resize', resize);
+
+/* ---------- pointer: brush through the particles ---------- */
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const hit = new THREE.Vector3();
+const zPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+function brush(e) {
+  const rect = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  if (!raycaster.ray.intersectPlane(zPlane, hit)) return;
+  sim.mouse.set(hit.x, hit.y);
+  sim.mouseOn = 1;
+}
+canvas.addEventListener('pointermove', brush);
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); brush(e); });
+
+/* ---------- panel ---------- */
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+});
+const sizeButtons = [...panel.querySelectorAll('[data-size]')];
+for (const b of sizeButtons) {
+  b.addEventListener('click', () => {
+    for (const o of sizeButtons) o.setAttribute('aria-pressed', String(o === b));
+    if (Number(b.dataset.size) !== SIZE) build(Number(b.dataset.size));
+  });
+}
+function slider(id, digits, onChange) {
+  const input = document.getElementById(id);
+  const out = document.getElementById(`${id}-v`);
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    out.textContent = v.toFixed(digits);
+    onChange(v);
+  });
+}
+slider('flow', 2, (v) => { sim.flow = v; });
+slider('pull', 1, (v) => { sim.pull = v; });
+slider('brush', 2, (v) => { sim.brush = v; });
+slider('size', 1, (v) => { pointsMat.uniforms.uSize.value = v; });
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 1 / 30);
+  last = now;
+  if (!reduceMotion.matches) sim.time += dt;
+  sim.form += ((hasWord ? 1 : 0) - sim.form) * (1 - Math.exp(-dt * 1.5));
+  sim.mouseOn *= Math.exp(-dt * 3);
+  const u = velVar.material.uniforms;
+  u.uTime.value = sim.time;
+  u.uDt.value = dt;
+  u.uForm.value = sim.form;
+  u.uFlow.value = reduceMotion.matches ? 0 : sim.flow;
+  u.uPull.value = sim.pull;
+  u.uBrush.value = sim.brush;
+  u.uMouseOn.value = sim.mouseOn;
+  u.uMouse.value.copy(sim.mouse);
+  posVar.material.uniforms.uDt.value = dt;
+  gpu.compute();
+  pointsMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
+  pointsMat.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+resize();
+build(1024);
+// Redraw the word once the display font has loaded, so it is not traced in the fallback face.
+document.fonts.load(WORD_FONT(300)).then(applyWord).catch(() => {});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
