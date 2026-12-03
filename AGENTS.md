@@ -1,0 +1,37 @@
+# ThreeJSParticleSwarm Repository Instructions
+
+## Scope
+
+ThreeJSParticleSwarm is a single static page, `index.html`, with no build step. Its runtime is three.js r170 (ES modules from jsDelivr through an import map, pinned to an exact version) and Google Fonts. Do not add a framework, bundler, backend or analytics unless the project owner explicitly asks.
+
+## Behavior contracts
+
+- Particle state lives on the GPU: position and velocity are float textures in `GPUComputationRenderer`, one texel per particle. Do not move the simulation to the CPU.
+- `fillTargets` places every particle on a filled pixel of the word mask, centred on the origin, scaled to fit 82% of the visible width or 50% of the visible height, whichever is smaller.
+- With an empty word, particles return to free curl-noise smoke.
+- The pointer brush pushes particles out and swirls them within the **Brush** radius; its strength fades out within about a second after the pointer stops moving.
+- Switching **Particles** between 262,144 and 1,048,576 rebuilds the simulation and disposes the old one.
+- The hamburger button opens and closes the settings with correct `aria-expanded`.
+- `prefers-reduced-motion` stops the smoke flow.
+- When WebGL 2 or float textures are unavailable, the page shows the `#nogl` message instead of a blank screen.
+- The owner approved the current look on 2026-11-11. Change it only when asked, one part at a time.
+
+## Verification
+
+Syntax-check the module script before committing:
+
+```sh
+awk '/<script type="module">/{f=1;next}/<\/script>/{f=0}f' index.html > /tmp/particleswarm-check.mjs && node --check /tmp/particleswarm-check.mjs
+```
+
+If `fillTargets` changes, run it in Node on a rectangle mask of known size and check the target range and centre, then run one control (a deliberately wrong scale) that must fail.
+
+A shader or WebGL error does not show up in these checks. It only appears in the browser console, so serve the folder (`python3 -m http.server`) and ask the owner to confirm the render. Do not use browser automation, screenshots, recordings or traces unless the project owner explicitly authorizes that exact action in the current request.
+
+## Repository safety
+
+- Use `SUDARSHANCHAUDHARI <sunny.sudarshan@gmail.com>` for Git operations.
+- Stage files explicitly; do not use `git add .`.
+- Never commit `.env*`, credentials, private keys, host-local state, or generated caches.
+- Keep the GitHub repository private until the project owner explicitly approves public visibility.
+- Do not add GitHub Actions workflows.
