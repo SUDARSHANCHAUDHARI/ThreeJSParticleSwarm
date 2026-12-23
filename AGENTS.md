@@ -28,7 +28,15 @@ Syntax-check the module script before committing:
 awk '/<script type="module">/{f=1;next}/<\/script>/{f=0}f' index.html > /tmp/particleswarm-check.mjs && node --check /tmp/particleswarm-check.mjs
 ```
 
-If `fillTargets` changes, run it in Node on a rectangle mask of known size and check the target range and centre, then run one control (a deliberately wrong scale) that must fail.
+Then run the Node check and its controls from the repository root. It cuts `wordPixels` and `fillTargets` out of `index.html` and needs no vendor files:
+
+```sh
+node checks/word-check.mjs                    # exit 0: empty word gives no targets; the mask's bounding box is right; targets are centred, sit on filled pixels and fit 82% of the width or 50% of the height
+node checks/word-check.mjs --control          # exit 1: the 82% width fit widened to 100%
+node checks/word-check.mjs --control-centre   # exit 1: the horizontal centring removed
+```
+
+Run it when `wordPixels` or `fillTargets` changes. Keep both as top-level functions whose closing brace is at the start of a line, which is how the check finds them.
 
 A shader or WebGL error does not show up in these checks. It only appears in the browser console, so serve the folder (`python3 -m http.server -b 127.0.0.1`) and ask the owner to confirm the render. The bind address is not optional: `http.server` listens on every interface by default and serves dot-directories, so without it anyone on the same network can read the whole repository folder, generated local state and caches included. Do not use browser automation, screenshots, recordings or traces unless the project owner explicitly authorizes that exact action in the current request.
 
