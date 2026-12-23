@@ -45,3 +45,6 @@ playwright-report/
 .claude/
 _Graphify/
 _RepoMem/
+
+# Node check vendor files (fetched, not committed)
+checks/vendor/
